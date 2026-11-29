@@ -1302,7 +1302,7 @@ def PlayStream(url, subtitles_url='', episode_id=None, stream_id=None, replay_ch
         if kodi_version() < (21, ):
             subtitles_file = download_subtitles(subtitles_url)
             liz.setSubtitles([subtitles_file])
-        liz.setProperties({'subtitles.translate.type': '.srt',
+        liz.setProperties({'subtitles.translate.type': '.srt' if subtitles_file else '.xml',
                            'subtitles.translate.orig_lang': 'en',
                            'subtitles.translate.file': subtitles_file or subtitles_url})
 
