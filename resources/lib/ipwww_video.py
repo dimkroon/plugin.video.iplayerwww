@@ -1282,8 +1282,8 @@ def PlayStream(url, subtitles_url='', episode_id=None, stream_id=None, replay_ch
     liz.setPath(url)
     xbmc.log(f'[iPlayer www.video.PlayStream] url={url}, episodeid = {episode_id}, stream_id = {stream_id}')
     # FIXME: find a more reliable way to distinguish live from VOD
-    is_live = not bool(episode_id and stream_id)  # these may be non-empty on special events web-streams
-    # is_live = '-cmaf' or '-uhd' in url
+    # is_live = not bool(episode_id and stream_id)  # these may be non-empty on special events web-streams
+    is_live = '-cmaf' in url or '-uhd' in url
     proxy_server = None
     subtitles_file = None
     if subtitles_url or is_live:
