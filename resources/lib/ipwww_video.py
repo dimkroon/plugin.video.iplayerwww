@@ -873,12 +873,17 @@ def ParseEpisode(episode_data: dict, is_standalone: bool = True):
         title = ' - '.join((title, subtitle))
     labels = episode_data.get('labels') or {}   # This field can have value None, or be absent.
     category = labels.get('category')
+    lbl_time = labels.get('time')
+    if lbl_time and lbl_time.lower() == 'live':
+        title = title + '  [COLOR yellow]On now[/COLOR]'
     description = SelectSynopsis(episode_data.get('synopses') or episode_data.get('synopsis'))
     duration = ''
     availability = ''
     version_data = episode_data.get('versions')
     if version_data:
         version = version_data[0]
+        if version.get('kind') in ('webcast', 'simulcast'):
+            category = '[COLOR yellow]Live stream[/COLOR]\n' + category
         duration_data = version.get('duration', {})
         duration = duration_2_secs(duration_data.get('value') or duration_data.get('text')) or ''
         availability = version.get('availability', {}).get('remaining')
@@ -1265,7 +1270,6 @@ def ListBundleContent(item_id: str = '', page_url: str = 'https://www.bbc.co.uk/
             if bundle_id in ('recommendations', 'if-you-liked'):
                 AddMenuEntry(bundle['title']['default'], 198, SelectImage(bundle.get('image')),
                              SelectSynopsis(bundle.get('synopses')), callb_kwargs=dict(item_id=bundle_id))
-
 
 
 def PlayStream(url, subtitles_url='', episode_id=None, stream_id=None, replay_chan_id=''):
