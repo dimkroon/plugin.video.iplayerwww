@@ -1299,10 +1299,12 @@ def PlayStream(url, subtitles_url='', episode_id=None, stream_id=None, replay_ch
         liz.setPath(url)
 
     if subtitles_url and ADDON.getSetting('subtitles') == 'true':
+        # Download and convert subtitles anyway to support TranslateSubs, which currently
+        # fails to handle TTML subtitles correctly.
+        subtitles_file = download_subtitles(subtitles_url)
         if kodi_version() < (21, ):
-            subtitles_file = download_subtitles(subtitles_url)
             liz.setSubtitles([subtitles_file])
-        liz.setProperties({'subtitles.translate.type': '.srt' if subtitles_file else '.xml',
+        liz.setProperties({'subtitles.translate.type': '.srt' if subtitles_file else '.ttml',
                            'subtitles.translate.orig_lang': 'en',
                            'subtitles.translate.file': subtitles_file or subtitles_url})
 
