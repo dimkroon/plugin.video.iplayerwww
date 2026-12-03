@@ -872,7 +872,7 @@ def ParseEpisode(episode_data: dict, is_standalone: bool = True):
     if subtitle:
         title = ' - '.join((title, subtitle))
     labels = episode_data.get('labels') or {}   # This field can have value None, or be absent.
-    category = labels.get('category')
+    category = labels.get('category') or ''
     lbl_time = labels.get('time')
     if lbl_time and lbl_time.lower() == 'live':
         title = title + '  [COLOR yellow]On now[/COLOR]'
@@ -883,7 +883,7 @@ def ParseEpisode(episode_data: dict, is_standalone: bool = True):
     if version_data:
         version = version_data[0]
         if version.get('kind') in ('webcast', 'simulcast'):
-            category = '[COLOR yellow]Live stream[/COLOR]\n' + category
+            category = '[COLOR yellow]Live stream[/COLOR]  ' + category
         duration_data = version.get('duration', {})
         duration = duration_2_secs(duration_data.get('value') or duration_data.get('text')) or ''
         availability = version.get('availability', {}).get('remaining')
