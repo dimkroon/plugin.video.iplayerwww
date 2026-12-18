@@ -1298,7 +1298,9 @@ def PlayStream(url, subtitles_url='', episode_id=None, stream_id=None, replay_ch
     else:
         liz.setPath(url)
 
-    if subtitles_url and ADDON.getSetting('subtitles') == 'true':
+    # Segmented subtitle templates (e.g. live subtitles containing '$Number$') are added
+    # to the DASH manifest by the proxy and must not be downloaded as a single file.
+    if subtitles_url and '$Number$' not in subtitles_url and ADDON.getSetting('subtitles') == 'true':
         # Download and convert subtitles anyway to support TranslateSubs, which currently
         # fails to handle TTML subtitles correctly.
         subtitles_file = download_subtitles(subtitles_url)
