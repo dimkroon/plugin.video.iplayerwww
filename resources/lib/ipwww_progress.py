@@ -77,7 +77,14 @@ class FileProgress(xbmc.Player):
             self.post_event('paused')
 
     def onPlayBackEnded(self) -> None:
-        self.onPlayBackStopped()
+        cur_state = self._status
+        if cur_state is PlayState.STOPPED:
+            return
+        self._status = PlayState.STOPPED
+        if self._totaltime > 0:
+            self._playtime = self._totaltime
+        if cur_state in (PlayState.PLAYING, PlayState.PAUSED):
+            self.post_event('ended')
 
     def onPlayBackError(self) -> None:
         self.onPlayBackStopped()
