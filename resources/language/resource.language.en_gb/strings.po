@@ -524,6 +524,10 @@ msgctxt "#30530"
 msgid "iPlayer: Recommendations"
 msgstr ""
 
+msgctxt "#30531"
+msgid "Watched status markers"
+msgstr ""
+
 msgctxt "#30600"
 msgid "View all episodes"
 msgstr ""
@@ -550,5 +554,41 @@ msgstr ""
 
 msgctxt "#30607"
 msgid "Programme added to watchlist"
+msgstr ""
+
+msgctxt "#30608"
+msgid "Mark Watched"
+msgstr ""
+
+msgctxt "#30609"
+msgid "Mark Unwatched"
+msgstr ""
+
+msgctxt "#30610"
+msgid "Marked as watched"
+msgstr ""
+
+msgctxt "#30611"
+msgid "Marked as unwatched"
+msgstr ""
+
+msgctxt "#30612"
+msgid "Failed to update watched status"
+msgstr ""
+
+msgctxt "#30195"
+msgid "Watched status source"
+msgstr ""
+
+msgctxt "#30196"
+msgid "Choose whether watched markers come from Kodi's local watched state or your BBC iPlayer account. Online mode requires BBC iD sign-in."
+msgstr ""
+
+msgctxt "#30197"
+msgid "Local (Kodi)"
+msgstr ""
+
+msgctxt "#30198"
+msgid "Online (BBC iPlayer)"
 msgstr ""
 

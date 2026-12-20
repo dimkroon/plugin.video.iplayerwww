@@ -5,7 +5,7 @@ import sys
 import os
 import re
 from datetime import datetime
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urljoin
 
 import requests
 from requests.packages import urllib3
@@ -32,6 +32,8 @@ except:
 ADDON = xbmcaddon.Addon(id='plugin.video.iplayerwww')
 # Pre-translate text because it's used very often.
 TXT_ADD_TO_WATCHLIST = ADDON.getLocalizedString(30606)
+TXT_MARK_WATCHED = ADDON.getLocalizedString(30608)
+TXT_MARK_UNWATCHED = ADDON.getLocalizedString(30609)
 
 
 class IpwwwError(Exception):
@@ -279,17 +281,43 @@ def SignInBBCiD(cookies=cookie_jar):
             # Being redirected to the main page: already signed-in, or expired tokens have been refreshed
             return True
         match = re.search(r'href="/signin/forgotten/credentials\?([^"]+)"', resp.text)
-        # The link obtained by the regex refers to a url used to post a request to reset a password,
-        # but it uses the same querystring as a login request.
-        query_string = unescape(match[1])
-        login_url = 'https://account.bbc.com/auth/password?' + query_string
-        resp = session.post(login_url,
-                            data={'username': ADDON.getSetting('bbc_id_username'),
-                                  'password': ADDON.getSetting('bbc_id_password')})
+        if match:
+            # The link obtained by the regex refers to a url used to post a request to reset a password,
+            # but it uses the same querystring as a login request.
+            query_string = unescape(match[1])
+            login_url = 'https://account.bbc.com/auth/password?' + query_string
+            resp = session.post(login_url,
+                                data={'username': ADDON.getSetting('bbc_id_username'),
+                                      'password': ADDON.getSetting('bbc_id_password')})
+        else:
+            # Current BBC account sign-in page (React app). Use its no-JavaScript form fallback.
+            noscript = re.search(r'<noscript><meta http-equiv="refresh" content="0;url=([^"]+)"',
+                                 resp.text, re.IGNORECASE | re.DOTALL)
+            if not noscript:
+                return False
+            signin_url = urljoin(resp.url, unescape(noscript.group(1)))
+            form_page = session.get(signin_url)
+            form = re.search(r'<form([^>]*)>(.*?)</form>', form_page.text,
+                             re.IGNORECASE | re.DOTALL)
+            if not form:
+                return False
+            action_match = re.search(r'action="([^"]*)"', form.group(1), re.IGNORECASE)
+            action = urljoin(form_page.url, unescape(action_match.group(1))) if action_match else form_page.url
+            data = {}
+            for input_match in re.finditer(r'<input([^>]*)>', form.group(2), re.IGNORECASE):
+                attrs = input_match.group(1)
+                name_match = re.search(r'name="([^"]*)"', attrs, re.IGNORECASE)
+                if not name_match:
+                    continue
+                value_match = re.search(r'value="([^"]*)"', attrs, re.IGNORECASE)
+                data[unescape(name_match.group(1))] = unescape(value_match.group(1)) if value_match else ''
+            data['username'] = ADDON.getSetting('bbc_id_username')
+            data['password'] = ADDON.getSetting('bbc_id_password')
+            resp = session.post(action, data=data)
         # If sign in is successful the response should redirect several times and end up on
         # www.bbc.co.uk. The authentication cookies are set in the intermediate responses.
         # Authentication failures are redirected to account.bbc.com/auth.
-        if not resp.url.startswith('https://www.bbc.co.uk'):
+        if not resp.url.startswith('https://www.bbc.co'):
             return False
 
         # Obtain, or refresh token cookies for domain .bbc.com
@@ -544,7 +572,8 @@ def strptime(dt_str: str, format: str):
 
 
 def AddMenuEntry(name, mode, iconimage=None, description='', aired=None, resume_time='', total_time='',
-                 programme_id=None, episode_id=None, context_mnu=None, item_position=None, callb_kwargs=None):
+                 programme_id=None, episode_id=None, context_mnu=None, item_position=None, callb_kwargs=None,
+                 episode_pid=None, online_state=None):
     """Adds a new line to the Kodi list of playables.
     It is used in multiple ways in the plugin, which are distinguished by modes.
     """
@@ -555,8 +584,13 @@ def AddMenuEntry(name, mode, iconimage=None, description='', aired=None, resume_
     if callb_kwargs is None:
         callb_kwargs = {'mode': mode}
     else:
+        callb_kwargs = dict(callb_kwargs)
         callb_kwargs['mode'] = mode
 
+    local_path = ''.join((sys.argv[0], '?', urlencode(callb_kwargs)))
+    if online_state is not None:
+        callb_kwargs['_ws'] = 'online'
+        callb_kwargs['_w'] = '1' if online_state else '0'
     querstring = urlencode(callb_kwargs)
     listitem_url = ''.join((sys.argv[0], '?', querstring))
 
@@ -583,6 +617,9 @@ def AddMenuEntry(name, mode, iconimage=None, description='', aired=None, resume_
         "plot": description,
         "plotoutline": description}
 
+    if online_state is not None:
+        info["playcount"] = 1 if online_state else 0
+
     if aired:
         info.update({
             "date": date_string,
@@ -603,12 +640,20 @@ def AddMenuEntry(name, mode, iconimage=None, description='', aired=None, resume_
 
     if context_mnu is None:
         context_mnu = []
+    else:
+        context_mnu = list(context_mnu)
     if programme_id:
         context_mnu.append((TXT_ADD_TO_WATCHLIST,
                             f'RunPlugin(plugin://plugin.video.iplayerwww?mode=303&programme_id={programme_id})'))
     elif episode_id:
         context_mnu.append((TXT_ADD_TO_WATCHLIST,
                             f'RunPlugin(plugin://plugin.video.iplayerwww?mode=303&episode_id={episode_id})'))
+    if episode_pid:
+        mark_base = {'episode_id': episode_pid, 'item_path': local_path}
+        mark_watched_url = 'plugin://plugin.video.iplayerwww?' + urlencode(dict(mark_base, mode=305))
+        mark_unwatched_url = 'plugin://plugin.video.iplayerwww?' + urlencode(dict(mark_base, mode=306))
+        context_mnu.append((TXT_MARK_WATCHED, f'RunPlugin({mark_watched_url})'))
+        context_mnu.append((TXT_MARK_UNWATCHED, f'RunPlugin({mark_unwatched_url})'))
 
     if context_mnu:
         listitem.addContextMenuItems(context_mnu)

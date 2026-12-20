@@ -1,4 +1,5 @@
 
+import threading
 import time
 import requests
 import xbmc
@@ -17,6 +18,8 @@ class FileProgress(xbmc.Player):
     """Monitor the play state and progress of a single file."""
     POLL_PERIOD = 1
     EVT_URL = 'https://user.ibl.api.bbc.co.uk/ibl/v1/user/plays'
+    END_MARGIN = 10
+    STOP_CALLBACK_TIMEOUT = 1.0
 
     def __init__(self, episode_id, stream_id):
         super(FileProgress, self).__init__()
@@ -28,6 +31,10 @@ class FileProgress(xbmc.Player):
         self._cur_file = None
         self._status = PlayState.UNDEFINED
         self._event_errors = 0
+        self._final_action = None
+        self._aborted = False
+        self._lock = threading.RLock()
+        self._finish_done = threading.Event()
 
     @property
     def playtime(self):
@@ -36,60 +43,94 @@ class FileProgress(xbmc.Player):
 
     def onPlayBackResumed(self) -> None:
         # Can also be called when the player is just paying normally, just before switching to a new file.
-        if self._status is PlayState.PAUSED:
-            self._status = PlayState.PLAYING
-            self.post_event('started')
+        with self._lock:
+            if self._status is PlayState.PAUSED:
+                self._status = PlayState.PLAYING
+                self.post_event('started')
 
     def onPlayBackPaused(self) -> None:
-        if self._status is PlayState.PLAYING:
-            self._status = PlayState.PAUSED
-            self.post_event('paused')
+        with self._lock:
+            if self._status is PlayState.PLAYING:
+                self._status = PlayState.PAUSED
+                self.post_event('paused')
 
     def onAVStarted(self) -> None:
-        if self._status is not PlayState.UNDEFINED:
-            return
+        with self._lock:
+            if self._status is not PlayState.UNDEFINED:
+                return
 
-        # noinspection PyBroadException
-        try:
-            self._cur_file = self.getPlayingFile()
-            self._playtime = self.getTime()
-            self._totaltime = self.getTotalTime()
-            self._status = PlayState.PLAYING
-            self.post_event('started')
-        except Exception as err:
-            xbmc.log("[iPlayer WWW.FileProgress] Unexpected error in onAvStarted() while monitoring {}: {!r}".format(
-                self._episode_id, err))
-            self._playtime = 0
-            self._status = PlayState.STOPPED
-            return
+            # noinspection PyBroadException
+            try:
+                self._cur_file = self.getPlayingFile()
+                self._playtime = self.getTime()
+                self._totaltime = self.getTotalTime()
+                self._status = PlayState.PLAYING
+                self.post_event('started')
+            except Exception as err:
+                xbmc.log("[iPlayer WWW.FileProgress] Unexpected error in onAvStarted() while monitoring {}: {!r}".format(
+                    self._episode_id, err))
+                self._playtime = 0
+                self._status = PlayState.STOPPED
+                return
 
     def onAVChange(self) -> None:
-        if self._cur_file and self._cur_file != self.getPlayingFile():
+        try:
+            playing_file = self.getPlayingFile()
+        except RuntimeError:
+            return
+        if self._cur_file and self._cur_file != playing_file:
             self.onPlayBackStopped()
 
+    def _is_near_end(self) -> bool:
+        return self._totaltime > 0 and self._playtime >= self._totaltime - self.END_MARGIN
+
+    def _finish(self, action: str) -> None:
+        """Post a final play event once, allowing a paused stop to become ended."""
+        with self._lock:
+            if self._aborted or self._final_action == 'ended':
+                return
+            if self._final_action == 'paused' and action != 'ended':
+                return
+            if self._status is PlayState.UNDEFINED:
+                self._status = PlayState.STOPPED
+                self._finish_done.set()
+                return
+            self._status = PlayState.STOPPED
+            if action == 'ended':
+                if self._totaltime > 0:
+                    self._playtime = self._totaltime
+                self._final_action = 'ended'
+            else:
+                self._final_action = 'paused'
+            try:
+                self.post_event(action)
+            finally:
+                self._finish_done.set()
+
     def onPlayBackStopped(self) -> None:
-        cur_state = self._status
-        if cur_state is PlayState.STOPPED:
-            return
-        self._status = PlayState.STOPPED
-        if cur_state is PlayState.PLAYING:
-            # iplayer doesn't have an event type like 'stopped'
-            self.post_event('paused')
+        with self._lock:
+            if self._status is PlayState.UNDEFINED:
+                self._status = PlayState.STOPPED
+                return
+            # Reaching the end of the stream can race with stop callbacks; classify it as ended.
+            action = 'ended' if self._is_near_end() else 'paused'
+            self._finish(action)
 
     def onPlayBackEnded(self) -> None:
-        self.onPlayBackStopped()
+        self._finish('ended')
 
     def onPlayBackError(self) -> None:
         self.onPlayBackStopped()
 
     def onPlayBackSeek(self, time: int, seekOffset: int) -> None:
         progress = time / 1000
-        if progress > self._totaltime - 10:
-            # Skipped to or beyond the end of the stream.
-            self._playtime = self._totaltime
-            self.onPlayBackStopped()
-        else:
-            self._playtime = progress
+        with self._lock:
+            if self._totaltime > 0 and progress > self._totaltime - self.END_MARGIN:
+                # Skipped to or beyond the end of the stream.
+                self._playtime = self._totaltime
+                self._finish('ended')
+            else:
+                self._playtime = progress
 
     def wait_until_playing(self, timeout) -> bool:
         """Wait and return `True` when the player has started playing.
@@ -105,6 +146,13 @@ class FileProgress(xbmc.Player):
                 return False
         return self._status is not PlayState.STOPPED
 
+    def _wait_for_stop_callback(self) -> None:
+        """Give Kodi's player callback a chance to arrive before falling back."""
+        deadline = time.monotonic() + self.STOP_CALLBACK_TIMEOUT
+        while not self._finish_done.is_set() and time.monotonic() < deadline:
+            if self.sys_monitor.waitForAbort(0.1):
+                break
+
     def monitor_progress(self) -> None:
         """Post heartbeat events at regular intervals while the file is playing.
 
@@ -115,13 +163,20 @@ class FileProgress(xbmc.Player):
         report_t = time.monotonic() + report_period
         while not (self.sys_monitor.waitForAbort(self.POLL_PERIOD) or self._status is PlayState.STOPPED):
             try:
-                self._playtime = self.getTime()
+                playtime = self.getTime()
             except RuntimeError:  # Player just stopped playing
-                self.onPlayBackStopped()
+                # Wait briefly so onPlayBackEnded/onPlayBackStopped can classify the stop.
+                self._wait_for_stop_callback()
+                if not self._finish_done.is_set():
+                    self.onPlayBackStopped()
                 break
-            if time.monotonic() > report_t and self._status is PlayState.PLAYING:
-                report_t += report_period
-                self.post_event('heartbeat')
+            with self._lock:
+                self._playtime = playtime
+                if time.monotonic() > report_t and self._status is PlayState.PLAYING:
+                    report_t += report_period
+                    self.post_event('heartbeat')
+        if self._status is PlayState.STOPPED:
+            self._finish_done.wait(15)
 
     def post_event(self, action):
         if not bool(self._episode_id and self._stream_id):
@@ -135,7 +190,8 @@ class FileProgress(xbmc.Player):
         try:
             resp = requests.post(self.EVT_URL, json=data,
                                  headers=ipwww_common.headers,
-                                 cookies=ipwww_common.cookie_jar)
+                                 cookies=ipwww_common.cookie_jar,
+                                 timeout=(4, 10))
             resp.raise_for_status()
             self._event_errors = 0
         except requests.exceptions.HTTPError as err:
@@ -148,6 +204,8 @@ class FileProgress(xbmc.Player):
         if self._event_errors > 3:
             # No point in going on if events continue to have errors.
             self._status = PlayState.STOPPED
+            self._aborted = True
+            self._finish_done.set()
             xbmc.log(f"[iPlayer WWW.FileProgress] Multiple consecutive event errors - monitoring aborted. Last error: {repr(error)}.")
             return True
 
@@ -157,6 +215,8 @@ class FileProgress(xbmc.Player):
             # Only try to refresh tokens once and only if the user has already signed in.
             if self._event_errors > 1:
                 self._status = PlayState.STOPPED
+                self._aborted = True
+                self._finish_done.set()
                 xbmc.log("[iPlayer WWW.FileProgress] Second consecutive authentication error - monitoring aborted.")
                 return
             # Try to refresh tokens
@@ -165,6 +225,8 @@ class FileProgress(xbmc.Player):
             else:
                 xbmc.log("[iPlayer WWW.FileProgress] Not signed in with BBCiD, monitoring aborted.")
                 self._status = PlayState.STOPPED
+                self._aborted = True
+                self._finish_done.set()
         else:
             self._handle_event_error(http_error)
 
