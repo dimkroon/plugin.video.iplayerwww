@@ -22,6 +22,10 @@
     <assets>
         <icon>resources/icon.png</icon>
         <fanart>resources/fanart.jpg</fanart>
+        <screenshot>resources/screenshots/screenshot-01.jpg</screenshot>
+        <screenshot>resources/screenshots/screenshot-02.jpg</screenshot>
+        <screenshot>resources/screenshots/screenshot-03.jpg</screenshot>
+        <screenshot>resources/screenshots/screenshot-04.jpg</screenshot>
     </assets>
     <news>
 v4.1.4
