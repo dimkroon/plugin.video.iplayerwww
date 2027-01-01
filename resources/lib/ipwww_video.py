@@ -18,6 +18,7 @@ from resources.lib.ipwww_common import (
     duration_2_secs, PostJson, strptime, addonid, DeleteUrl, ProgressDlg, utf8_quote_plus,
     kodi_version)
 from resources.lib import ipwww_progress
+from resources.lib import ipwww_watched_actions
 
 import xbmc
 import xbmcvfs
@@ -1191,6 +1192,26 @@ def RemoveWatching(episode_id):
     xbmc.executebuiltin('Container.Refresh')
 
 
+def MarkWatched(episode_id=None, item_path=None):
+    """Mark an episode watched in the signed-in BBC account or local Kodi state."""
+    if ipwww_watched_actions.set_watched(episode_id, item_path, True):
+        xbmcgui.Dialog().notification('iPlayer WWW', translation(30610))
+        xbmc.executebuiltin('Container.Refresh')
+    else:
+        xbmc.log(f'[iPlayer WWW] MarkWatched failed (episode_id={episode_id!r})', xbmc.LOGWARNING)
+        xbmcgui.Dialog().notification(translation(30400), translation(30612), xbmcgui.NOTIFICATION_ERROR)
+
+
+def MarkUnwatched(episode_id=None, item_path=None):
+    """Mark an episode unwatched in the signed-in BBC account or local Kodi state."""
+    if ipwww_watched_actions.set_watched(episode_id, item_path, False):
+        xbmcgui.Dialog().notification('iPlayer WWW', translation(30611))
+        xbmc.executebuiltin('Container.Refresh')
+    else:
+        xbmc.log(f'[iPlayer WWW] MarkUnwatched failed (episode_id={episode_id!r})', xbmc.LOGWARNING)
+        xbmcgui.Dialog().notification(translation(30400), translation(30612), xbmcgui.NOTIFICATION_ERROR)
+
+
 def ListFavourites():
     """AKA 'Watchlist', FKA 'Added'."""
     data = GetJsonDataWithBBCid("https://www.bbc.co.uk/iplayer/watchlist")
@@ -1615,15 +1636,18 @@ def CheckAutoplay(name: str,
                   programme_id: str = "",
                   episode_id: str = "",
                   context_mnu: list[tuple[str, str]] | None = None):
+    episode_pid = ipwww_watched_actions.extract_episode_id(url)
     if ADDON.getSetting('streams_autoplay') == 'true':
         AddMenuEntry(name, 202, iconimage, description, aired=aired, context_mnu=context_mnu,
                      resume_time=resume_time, total_time=total_time, programme_id=programme_id,
-                     episode_id=episode_id, callb_kwargs=dict(url=url))
+                     episode_id=episode_id, callb_kwargs=dict(url=url),
+                     episode_pid=episode_pid)
     else:
         AddMenuEntry(name, 122, iconimage, description, aired=aired, context_mnu=context_mnu,
                      programme_id=programme_id, episode_id=episode_id,
                      callb_kwargs=dict(name=name, url=url, iconimage=iconimage, description=description,
-                                       resume_time=resume_time, total_time=total_time))
+                                       resume_time=resume_time, total_time=total_time),
+                     episode_pid=episode_pid)
 
 
 def GetSchedules(channel_list):

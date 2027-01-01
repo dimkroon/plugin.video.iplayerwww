@@ -495,3 +495,23 @@ msgstr "Verwijderen"
 msgctxt "#30603"
 msgid "Watch from the start"
 msgstr "Bekijk vanaf het begin"
+
+msgctxt "#30608"
+msgid "Mark Watched"
+msgstr ""
+
+msgctxt "#30609"
+msgid "Mark Unwatched"
+msgstr ""
+
+msgctxt "#30610"
+msgid "Marked as watched"
+msgstr ""
+
+msgctxt "#30611"
+msgid "Marked as unwatched"
+msgstr ""
+
+msgctxt "#30612"
+msgid "Failed to update watched status"
+msgstr ""

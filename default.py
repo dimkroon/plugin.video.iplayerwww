@@ -189,6 +189,12 @@ def run():
             from resources.lib.ipwww_search import context_menu
             context_menu(**params)
 
+        elif mode == 305:
+            Video.MarkWatched(**params)
+
+        elif mode == 306:
+            Video.MarkUnwatched(**params)
+
         # Modes 401 - 499: Called as script, e.g. IPTV manager requesting channels
         elif mode == 401:
             from resources.lib.ipwww_iptv import channels

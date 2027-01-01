@@ -544,7 +544,8 @@ def strptime(dt_str: str, format: str):
 
 
 def AddMenuEntry(name, mode, iconimage=None, description='', aired=None, resume_time='', total_time='',
-                 programme_id=None, episode_id=None, context_mnu=None, item_position=None, callb_kwargs=None):
+                 programme_id=None, episode_id=None, context_mnu=None, item_position=None, callb_kwargs=None,
+                 episode_pid=None):
     """Adds a new line to the Kodi list of playables.
     It is used in multiple ways in the plugin, which are distinguished by modes.
     """
@@ -555,8 +556,10 @@ def AddMenuEntry(name, mode, iconimage=None, description='', aired=None, resume_
     if callb_kwargs is None:
         callb_kwargs = {'mode': mode}
     else:
+        callb_kwargs = dict(callb_kwargs)
         callb_kwargs['mode'] = mode
 
+    local_path = ''.join((sys.argv[0], '?', urlencode(callb_kwargs)))
     querstring = urlencode(callb_kwargs)
     listitem_url = ''.join((sys.argv[0], '?', querstring))
 
@@ -603,12 +606,19 @@ def AddMenuEntry(name, mode, iconimage=None, description='', aired=None, resume_
 
     if context_mnu is None:
         context_mnu = []
+    else:
+        context_mnu = list(context_mnu)
     if programme_id:
         context_mnu.append((TXT_ADD_TO_WATCHLIST,
                             f'RunPlugin(plugin://plugin.video.iplayerwww?mode=303&programme_id={programme_id})'))
     elif episode_id:
         context_mnu.append((TXT_ADD_TO_WATCHLIST,
                             f'RunPlugin(plugin://plugin.video.iplayerwww?mode=303&episode_id={episode_id})'))
+    if episode_pid:
+        from resources.lib import ipwww_watched_actions
+        action = ipwww_watched_actions.context_menu_action(episode_pid, local_path)
+        if action:
+            context_mnu.append(action)
 
     if context_mnu:
         listitem.addContextMenuItems(context_mnu)
