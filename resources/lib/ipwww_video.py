@@ -18,6 +18,7 @@ from resources.lib.ipwww_common import (
     duration_2_secs, PostJson, strptime, addonid, DeleteUrl, ProgressDlg, utf8_quote_plus,
     kodi_version)
 from resources.lib import ipwww_progress
+from resources.lib import ipwww_watched
 
 import xbmc
 import xbmcvfs
@@ -1615,15 +1616,26 @@ def CheckAutoplay(name: str,
                   programme_id: str = "",
                   episode_id: str = "",
                   context_mnu: list[tuple[str, str]] | None = None):
+    episode_pid = ipwww_watched.extract_episode_id(url)
+    online_state = None
+    if episode_pid:
+        try:
+            online_state = ipwww_watched.is_watched_online(episode_pid)
+        except Exception as err:
+            xbmc.log(f'[iPlayer WWW] Online watched-status lookup failed for {episode_pid}: {err!r}',
+                     xbmc.LOGWARNING)
+            online_state = None
     if ADDON.getSetting('streams_autoplay') == 'true':
         AddMenuEntry(name, 202, iconimage, description, aired=aired, context_mnu=context_mnu,
                      resume_time=resume_time, total_time=total_time, programme_id=programme_id,
-                     episode_id=episode_id, callb_kwargs=dict(url=url))
+                     episode_id=episode_id, callb_kwargs=dict(url=url),
+                     online_state=online_state)
     else:
         AddMenuEntry(name, 122, iconimage, description, aired=aired, context_mnu=context_mnu,
                      programme_id=programme_id, episode_id=episode_id,
                      callb_kwargs=dict(name=name, url=url, iconimage=iconimage, description=description,
-                                       resume_time=resume_time, total_time=total_time))
+                                       resume_time=resume_time, total_time=total_time),
+                     online_state=online_state)
 
 
 def GetSchedules(channel_list):

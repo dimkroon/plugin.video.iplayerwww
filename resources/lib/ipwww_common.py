@@ -544,7 +544,8 @@ def strptime(dt_str: str, format: str):
 
 
 def AddMenuEntry(name, mode, iconimage=None, description='', aired=None, resume_time='', total_time='',
-                 programme_id=None, episode_id=None, context_mnu=None, item_position=None, callb_kwargs=None):
+                 programme_id=None, episode_id=None, context_mnu=None, item_position=None, callb_kwargs=None,
+                 online_state=None):
     """Adds a new line to the Kodi list of playables.
     It is used in multiple ways in the plugin, which are distinguished by modes.
     """
@@ -555,8 +556,12 @@ def AddMenuEntry(name, mode, iconimage=None, description='', aired=None, resume_
     if callb_kwargs is None:
         callb_kwargs = {'mode': mode}
     else:
+        callb_kwargs = dict(callb_kwargs)
         callb_kwargs['mode'] = mode
 
+    if online_state is not None:
+        callb_kwargs['_ws'] = 'online'
+        callb_kwargs['_w'] = '1' if online_state else '0'
     querstring = urlencode(callb_kwargs)
     listitem_url = ''.join((sys.argv[0], '?', querstring))
 
@@ -582,6 +587,9 @@ def AddMenuEntry(name, mode, iconimage=None, description='', aired=None, resume_
         "title": name,
         "plot": description,
         "plotoutline": description}
+
+    if online_state is not None:
+        info["playcount"] = 1 if online_state else 0
 
     if aired:
         info.update({
