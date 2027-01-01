@@ -21,6 +21,9 @@ def run():
     plugin_handle = int(sys.argv[1])
     params = dict(parse_qsl(sys.argv[2].lstrip('?')))
     mode = int(params.pop('mode', 0))
+    # Internal params used only to keep online/local watched item URLs separate.
+    params.pop('_ws', None)
+    params.pop('_w', None)
 
     try:
         # These are the modes which tell the plugin where to go.
