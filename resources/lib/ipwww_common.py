@@ -5,7 +5,7 @@ import sys
 import os
 import re
 from datetime import datetime
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urljoin
 
 import requests
 from requests.packages import urllib3
@@ -279,17 +279,43 @@ def SignInBBCiD(cookies=cookie_jar):
             # Being redirected to the main page: already signed-in, or expired tokens have been refreshed
             return True
         match = re.search(r'href="/signin/forgotten/credentials\?([^"]+)"', resp.text)
-        # The link obtained by the regex refers to a url used to post a request to reset a password,
-        # but it uses the same querystring as a login request.
-        query_string = unescape(match[1])
-        login_url = 'https://account.bbc.com/auth/password?' + query_string
-        resp = session.post(login_url,
-                            data={'username': ADDON.getSetting('bbc_id_username'),
-                                  'password': ADDON.getSetting('bbc_id_password')})
+        if match:
+            # The link obtained by the regex refers to a url used to post a request to reset a password,
+            # but it uses the same querystring as a login request.
+            query_string = unescape(match[1])
+            login_url = 'https://account.bbc.com/auth/password?' + query_string
+            resp = session.post(login_url,
+                                data={'username': ADDON.getSetting('bbc_id_username'),
+                                      'password': ADDON.getSetting('bbc_id_password')})
+        else:
+            # Current BBC account sign-in page (React app). Use its no-JavaScript form fallback.
+            noscript = re.search(r'<noscript><meta http-equiv="refresh" content="0;url=([^"]+)"',
+                                 resp.text, re.IGNORECASE | re.DOTALL)
+            if not noscript:
+                return False
+            signin_url = urljoin(resp.url, unescape(noscript.group(1)))
+            form_page = session.get(signin_url)
+            form = re.search(r'<form([^>]*)>(.*?)</form>', form_page.text,
+                             re.IGNORECASE | re.DOTALL)
+            if not form:
+                return False
+            action_match = re.search(r'action="([^"]*)"', form.group(1), re.IGNORECASE)
+            action = urljoin(form_page.url, unescape(action_match.group(1))) if action_match else form_page.url
+            data = {}
+            for input_match in re.finditer(r'<input([^>]*)>', form.group(2), re.IGNORECASE):
+                attrs = input_match.group(1)
+                name_match = re.search(r'name="([^"]*)"', attrs, re.IGNORECASE)
+                if not name_match:
+                    continue
+                value_match = re.search(r'value="([^"]*)"', attrs, re.IGNORECASE)
+                data[unescape(name_match.group(1))] = unescape(value_match.group(1)) if value_match else ''
+            data['username'] = ADDON.getSetting('bbc_id_username')
+            data['password'] = ADDON.getSetting('bbc_id_password')
+            resp = session.post(action, data=data)
         # If sign in is successful the response should redirect several times and end up on
         # www.bbc.co.uk. The authentication cookies are set in the intermediate responses.
         # Authentication failures are redirected to account.bbc.com/auth.
-        if not resp.url.startswith('https://www.bbc.co.uk'):
+        if not resp.url.startswith('https://www.bbc.co'):
             return False
 
         # Obtain, or refresh token cookies for domain .bbc.com
