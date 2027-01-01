@@ -1405,6 +1405,28 @@ def ParseMediaselector(stream_id):
     if json_data:
         # print(json.dumps(json_data, sort_keys=True, indent=2))
         if 'media' in json_data:
+            video_media = [
+                media for media in json_data['media']
+                if isinstance(media, dict) and str(media.get('kind', '')).startswith('video')
+            ]
+            normal_media = [
+                media for media in video_media
+                if 'audio-description' not in str(media.get('purpose', '')).lower()
+            ]
+            described_media = [
+                media for media in video_media
+                if 'audio-description' in str(media.get('purpose', '')).lower()
+            ]
+            if normal_media:
+                if described_media and ADDON.getSetting('search_ad') == 'true':
+                    video_media = described_media
+                else:
+                    video_media = normal_media
+            max_height = max((int(media.get('height') or 0) for media in video_media), default=0)
+            selected_video_ids = {
+                id(media) for media in video_media
+                if int(media.get('height') or 0) == max_height
+            }
             for media in json_data['media']:
                 if 'kind' in media:
                     if media['kind'] == 'captions':
@@ -1417,6 +1439,8 @@ def ParseMediaselector(stream_id):
                                 supplier = connection.get('supplier', '')
                                 subtitles.append((href, protocol, supplier))
                     elif media['kind'].startswith('video'):
+                        if id(media) not in selected_video_ids:
+                            continue
                         height = int(media['height'])
                         # Pick the set with the highest resolution
                         if height < video_height:
